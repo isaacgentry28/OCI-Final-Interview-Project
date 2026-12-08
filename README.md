@@ -127,13 +127,23 @@ sudo docker start oci-webapp                                 # bring it back
 
 ## Verification evidence
 
-All timestamps UTC. [TODO: paste real output for each]
+All timestamps UTC.
 
 ### Endpoints return HTTP 200
 
 ```
-[TODO: curl -i output for / and /health, from the VM and from your laptop]
+$ curl -i localhost:8080/health
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.12.16
+Date: Tue, 08 Dec 2026 20:28:01 GMT
+Content-Type: application/json
+Content-Length: 21
+Connection: close
+
+{"status":"healthy"}
 ```
+
+[TODO: add `curl -i` output for `/`, and one request from your laptop to the public IP]
 
 ### Recovery after the app process is killed
 
@@ -145,10 +155,40 @@ sudo kill -9 $(sudo docker inspect -f '{{.State.Pid}}' oci-webapp)
 sudo docker inspect -f 'restarts={{.RestartCount}}' oci-webapp
 ```
 
+Two runs on 2026-12-08:
+
 ```
-[TODO: docker events output showing "die" (exitCode=137) then "start"]
-[TODO: RestartCount before and after]
+$ sudo docker inspect -f 'before: restarts={{.RestartCount}} started={{.State.StartedAt}}' oci-webapp
+before: restarts=0 started=2026-12-07T21:57:50.173993359Z
+$ sudo kill -9 $(sudo docker inspect -f '{{.State.Pid}}' oci-webapp)
+$ sudo docker inspect -f 'after:  restarts={{.RestartCount}} started={{.State.StartedAt}}' oci-webapp
+after:  restarts=1 started=2026-12-08T20:27:58.772088833Z
+# second run
+after:  restarts=2 started=2026-12-08T20:28:38.035037276Z
 ```
+
+Docker events (`--filter event=die --filter event=start`):
+
+```
+2026-12-08T20:27:58.749326519Z container die   ... (execDuration=81008, exitCode=137, image=oci-webapp:1.0.0, name=oci-webapp)
+2026-12-08T20:27:58.921856106Z container start ... (image=oci-webapp:1.0.0, name=oci-webapp)
+2026-12-08T20:28:38.008496823Z container die   ... (execDuration=39, exitCode=137, image=oci-webapp:1.0.0, name=oci-webapp)
+2026-12-08T20:28:38.196466890Z container start ... (image=oci-webapp:1.0.0, name=oci-webapp)
+```
+
+External health watcher (polling `/health` every 0.5 s from my laptop):
+
+```
+2026-12-08T20:27:58Z DOWN (http=000)
+2026-12-08T20:27:59Z UP  (down ~1s)
+2026-12-08T20:28:38Z DOWN (http=000)
+2026-12-08T20:28:39Z UP  (down ~1s)
+```
+
+- `exitCode=137` = 128 + 9: the process was killed by SIGKILL (not an intentional `docker stop`).
+- `RestartCount` went 0 → 1 → 2, and `StartedAt` changed each time.
+- `execDuration=81008` on the first run (~22.5 h) shows the container had been running continuously since the previous day's reboot test.
+- `/health` returned HTTP 200 after each restart.
 
 ### Startup after VM reboot
 
@@ -160,16 +200,33 @@ sudo docker inspect -f '{{.State.StartedAt}}' oci-webapp
 curl -i http://localhost:8080/health
 ```
 
+Reboot triggered from the OCI console on 2026-12-07. External health watcher (polling every 0.5 s, 2 s timeout):
+
 ```
-[TODO: boot time, container StartedAt, curl output]
+2026-12-07T21:57:27Z 200      <- last success before reboot
+2026-12-07T21:57:29Z DOWN     <- first failure
+...
+2026-12-07T21:57:52Z DOWN     <- last failure
+2026-12-07T21:57:53Z 200      <- first success after reboot
 ```
+
+On the VM afterward:
+
+```
+$ uptime
+ 20:24:22 up 22:26,  1 user,  load average: 0.00, 0.00, 0.00     # booted ~21:58Z on 12-07
+$ sudo docker inspect -f '{{.State.StartedAt}}' oci-webapp
+2026-12-07T21:57:50.173993359Z
+```
+
+The container started automatically after boot with no manual action, and the boot time, container start time and first healthy response all line up. [TODO: run `uptime -s` for an exact boot timestamp]
 
 ### Recovery times
 
 | Event | Expected | Observed |
 |---|---|---|
-| App process killed (SIGKILL) | A few seconds: Docker restarts the container right away, then Flask starts | [TODO] (from `die` → `start` in `docker events`) |
-| VM reboot (from the OCI console) | About 1–2 minutes: VM boot + Docker start + container start | ~25 s of unavailability seen from outside (first failure 21:57:29Z, first success 21:57:53Z, ±2.5 s). [TODO: repeat 2–3 times; confirm with `uptime -s` vs `StartedAt`] |
+| App process killed (SIGKILL) | ~1–2 s: Docker restarts the container right away, then Flask starts | Docker `die` → `start` in **~173 ms and ~188 ms** (2 runs). Outage seen from outside: **≤ ~1 s** (limited by the watcher's 1 s clock) |
+| VM reboot (from the OCI console) | ~1–2 min: VM boot + Docker start + container start | **~25 s** seen from outside (first failure 21:57:29Z, first success 21:57:53Z, ±2.5 s; DOWN checks are spaced by the 2 s timeout). Container `StartedAt` 21:57:50Z |
 | Repeated crashes | Docker increases the delay between restarts (backoff) if the container keeps exiting soon after starting | Not tested |
 
 ---
@@ -243,5 +300,5 @@ Cloud resources (OCI console):
 ## Templates, tutorials and AI assistance
 
 - Docker installation follows Docker's official Ubuntu install guide.
-- [TODO: list any other tutorials or docs you used]
-- I used Claude (Anthropic) as a reviewer and explainer: it reviewed my code and Dockerfile, explained concepts (networking layers, signals, restart policies), and helped draft this README. All design decisions are my own, and I wrote and can explain and modify the implementation.
+- Used Youtube to help with OCI resource set up
+- I used Claude as a reviewer and explainer: it reviewed my code and Dockerfile, explained concepts (networking layers, signals, restart policies), and helped draft this README. All design decisions are my own, and I wrote and can explain and modify the implementation.
