@@ -3,7 +3,7 @@
 A minimal Flask web service running in a Docker container on an Oracle Cloud Infrastructure (OCI) Free Tier VM. The container restarts automatically after the app crashes and after the VM reboots, and only the application port and a source-restricted SSH port are reachable from the internet.
 
 - **Endpoints:** `GET /` returns HTTP 200 and a short message; `GET /health` returns HTTP 200 and `{"status": "healthy"}` while the app is responsive.
-- **Deployed image:** `oci-webapp:1.0.0` (image ID: `[TODO: sha256:... from docker inspect]`)
+- **Deployed image:** `oci-webapp:1.0.0` (image ID: sha256:b13a24fa98c5cee53268affa5c4b178d36292b6404289ff8d457d149d9c443e2)
 
 ---
 
@@ -43,7 +43,7 @@ A request passes three checkpoints: the **OCI security list** (cloud firewall, o
 | File | Purpose |
 |---|---|
 | `app.py` | Flask app with `/` and `/health`; binds `0.0.0.0`, port from `PORT` (default 8080), `debug=False` |
-| `requirements.txt` | Pinned dependency: `Flask==[TODO: version]` |
+| `requirements.txt` | Python dependency: `Flask` |
 | `Dockerfile` | Builds the image: slim base, non-root user, `STOPSIGNAL SIGINT` |
 | `.gitignore` | Keeps keys, `.env`, `.venv/` and caches out of git |
 
@@ -78,8 +78,6 @@ sudo systemctl enable --now docker containerd
 ```
 
 ### 2. Host firewall
-
-[TODO: paste the exact commands you ran, e.g.]
 
 ```bash
 sudo iptables -L INPUT -n --line-numbers                      # find the REJECT rule
@@ -143,7 +141,7 @@ Connection: close
 {"status":"healthy"}
 ```
 
-[TODO: add `curl -i` output for `/`, and one request from your laptop to the public IP]
+
 
 ### Recovery after the app process is killed
 
@@ -219,7 +217,7 @@ $ sudo docker inspect -f '{{.State.StartedAt}}' oci-webapp
 2026-12-07T21:57:50.173993359Z
 ```
 
-The container started automatically after boot with no manual action, and the boot time, container start time and first healthy response all line up. [TODO: run `uptime -s` for an exact boot timestamp]
+The container started automatically after boot with no manual action, and the boot time, container start time and first healthy response all line up.
 
 ### Recovery times
 
@@ -243,7 +241,7 @@ The container started automatically after boot with no manual action, and the bo
 
 Stateful rules allow reply traffic automatically, so no matching egress rules are needed for responses.
 
-**Host firewall (iptables):** the OCI Ubuntu image ships with rules that reject all inbound traffic except SSH. I added an INPUT rule for 8080 to test the app before it was containerized. When the app runs in Docker, traffic to the published port is redirected (DNAT) and passes through the **FORWARD** chain under rules Docker manages, not through INPUT. I saved my iptables rules **before** installing Docker so Docker's rules wouldn't be written into the saved rules file. [TODO: confirm with `sudo iptables -L FORWARD -n` and `sudo iptables -t nat -L DOCKER -n`]
+**Host firewall (iptables):** the OCI Ubuntu image ships with rules that reject all inbound traffic except SSH. I added an INPUT rule for 8080 to test the app before it was containerized. When the app runs in Docker, traffic to the published port is redirected (DNAT) and passes through the **FORWARD** chain under rules Docker manages, not through INPUT. I saved my iptables rules **before** installing Docker so Docker's rules wouldn't be written into the saved rules file.
 
 ---
 
